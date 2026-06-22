@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VigilanceAI Signature Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <!-- Background Ambient Orbs -->
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+
+    <div class="dashboard-wrapper">
+        <!-- Main Dashboard Content -->
+        <main class="main-content">
+            <header class="glass-header">
+                <div class="brand">
+                    <div class="logo-icon"></div>
+                    <h1>VigilanceAI <span class="badge">Cognitive Engine v3</span></h1>
+                </div>
+                <div class="nav-actions">
+                    <div class="time-display" id="clock">00:00:00</div>
+                    <button class="btn-primary" onclick="exportData()">Export Analytics</button>
+                </div>
+            </header>
+
+            <div class="content-grid">
+                <!-- Left Column: Video & Analytics -->
+                <div class="left-col">
+                    <div class="glass-card video-card">
+                        <div class="card-header">
+                            <h3>Real-Time Cognitive Monitor</h3>
+                            <span id="ai-status" class="status-badge safe">Analyzing...</span>
+                        </div>
+                        <div class="video-container">
+                            <img src="{{ url_for('video_feed') }}" alt="Live Feed" class="video-stream">
+                            <div id="pulse-overlay" class="pulse-overlay"></div>
+                        </div>
+                    </div>
+
+                    <!-- Analytics Row -->
+                    <div class="analytics-row">
+                        <div class="glass-card stat-box">
+                            <p class="stat-label">Cognitive State</p>
+                            <h2 class="stat-value" id="cog-state">FOCUSED</h2>
+                        </div>
+                        <div class="glass-card stat-box">
+                            <p class="stat-label">Total Focus Time</p>
+                            <h2 class="stat-value"><span id="focus-time">0</span>s</h2>
+                        </div>
+                        <div class="glass-card stat-box">
+                            <p class="stat-label">Critical Alerts</p>
+                            <h2 class="stat-value danger-text" id="total-alerts">0</h2>
+                        </div>
+                        <div class="glass-card stat-box">
+                            <p class="stat-label">Overall Safety Grade</p>
+                            <h2 class="stat-value grade" id="safety-grade">A+</h2>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Charts & Logs -->
+                <div class="right-col">
+                    <div class="glass-card chart-card">
+                        <div class="card-header">
+                            <h3>Neurological Trend (Fatigue vs Distraction)</h3>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="fatigueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="glass-card logger-card">
+                        <div class="card-header">
+                            <h3>Session Activity Log</h3>
+                        </div>
+                        <div class="terminal-log" id="activity-log">
+                            <div class="log-entry"><span class="timestamp">[System]</span> Cognitive Engine Initialized.</div>
+                        </div>
+                    </div>
+
+                    <!-- History Database Table -->
+                    <div class="glass-card history-card" style="grid-column: 1 / -1; margin-top: 16px;">
+                        <div class="card-header">
+                            <h3>Past Driving Sessions (SQLite)</h3>
+                        </div>
+                        <table style="width: 100%; text-align: left; border-collapse: collapse; margin-top: 10px;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.1);">
+                                    <th style="padding: 8px;">Date & Time</th>
+                                    <th style="padding: 8px;">Focus Time (s)</th>
+                                    <th style="padding: 8px;">Total Alerts</th>
+                                    <th style="padding: 8px;">Safety Grade</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in history %}
+                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                                    <td style="padding: 8px;">{{ row.timestamp }}</td>
+                                    <td style="padding: 8px; color: #4ade80;">{{ row.focus_time }}s</td>
+                                    <td style="padding: 8px; color: #ef4444;">{{ row.total_alerts }}</td>
+                                    <td style="padding: 8px; font-weight: bold; color: {{ '#4ade80' if row.safety_grade == 'A+' else '#eab308' }}">{{ row.safety_grade }}</td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="4" style="padding: 8px; text-align: center; color: rgba(255,255,255,0.4);">No past sessions logged yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Frontend Logic -->
+    <script>
+        // Clock
+        function updateTime() {
+            document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US');
+        }
+        setInterval(updateTime, 1000); updateTime();
+
+        // Data Storage for Export
+        let sessionLogs = [["Timestamp", "Type", "Message"]];
+
+        function addLogEntry(message, type) {
+            const timeStr = new Date().toLocaleTimeString('en-US', { hour12: false });
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.innerHTML = `<span class="time">[${timeStr}]</span> <span class="msg">${message}</span>`;
+            document.getElementById('activity-log').prepend(entry);
+            sessionLogs.push([timeStr, type, message]);
+        }
+
+        // Export Functionality
+        function exportData() {
+            let csvContent = "data:text/csv;charset=utf-8," 
+                + sessionLogs.map(e => e.join(",")).join("\n");
+            
+            var encodedUri = encodeURI(csvContent);
+            var link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "VigilanceAI_Session_Report.csv");
+            document.body.appendChild(link);
+            link.click();
+        }
+
+        // Chart.js Setup
+        const ctx = document.getElementById('fatigueChart').getContext('2d');
+        const maxDataPoints = 30; 
+        
+        const fatigueChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(maxDataPoints).fill(''),
+                datasets: [
+                    {
+                        label: 'Fatigue Spike',
+                        data: Array(maxDataPoints).fill(0),
+                        borderColor: '#ff2a2a', // Glowing bright red
+                        backgroundColor: 'rgba(255, 42, 42, 0.2)',
+                        borderWidth: 4, 
+                        fill: true, 
+                        tension: 0.5, 
+                        pointRadius: 0
+                    },
+                    {
+                        label: 'Distraction',
+                        data: Array(maxDataPoints).fill(0),
+                        borderColor: '#ffae00', // Glowing bright orange
+                        backgroundColor: 'rgba(255, 174, 0, 0.2)',
+                        borderWidth: 4, 
+                        fill: true, 
+                        tension: 0.5, 
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { max: 15, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { display: false } }
+                },
+                plugins: { legend: { labels: { color: '#fff' } } },
+                animation: { duration: 0 }
+            }
+        });
+
+        // Polling API
+        let lastState = "FOCUSED";
+        const pulseOverlay = document.getElementById('pulse-overlay');
+
+        async function fetchMetrics() {
+            try {
+                const res = await fetch('/metrics');
+                const data = await res.json();
+
+                // Update Chart
+                fatigueChart.data.datasets[0].data.shift();
+                fatigueChart.data.datasets[0].data.push(data.fatigue_score);
+                fatigueChart.data.datasets[1].data.shift();
+                fatigueChart.data.datasets[1].data.push(data.distraction_score);
+                fatigueChart.update();
+
+                // Update Analytics
+                document.getElementById('cog-state').textContent = data.cognitive_state;
+                document.getElementById('focus-time').textContent = data.focus_time;
+                document.getElementById('total-alerts').textContent = data.total_alerts;
+                document.getElementById('safety-grade').textContent = data.safety_score;
+                
+                const statusEl = document.getElementById('ai-status');
+                statusEl.textContent = data.status;
+
+                // Color coding
+                if(data.safety_score.includes('A')) document.getElementById('safety-grade').style.color = '#10b981';
+                else if(data.safety_score.includes('B')) document.getElementById('safety-grade').style.color = '#3b82f6';
+                else if(data.safety_score.includes('C')) document.getElementById('safety-grade').style.color = '#f59e0b';
+                else document.getElementById('safety-grade').style.color = '#ef4444';
+
+                if (data.cognitive_state === "CRITICAL FATIGUE") {
+                    statusEl.className = 'status-badge danger';
+                    pulseOverlay.style.opacity = '1';
+                } else if (data.cognitive_state === "DISTRACTED" || data.cognitive_state === "DROWSY") {
+                    statusEl.className = 'status-badge warning';
+                    pulseOverlay.style.opacity = '0';
+                } else {
+                    statusEl.className = 'status-badge safe';
+                    pulseOverlay.style.opacity = '0';
+                }
+
+                // Logging
+                if (data.cognitive_state !== lastState) {
+                    let type = 'info';
+                    if(data.cognitive_state === "CRITICAL FATIGUE") type = 'danger';
+                    if(data.cognitive_state === "DISTRACTED" || data.cognitive_state === "DROWSY") type = 'warning';
+                    addLogEntry(`Cognitive State Shift: ${data.cognitive_state}`, type);
+                    lastState = data.cognitive_state;
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        setInterval(fetchMetrics, 1000);
+    </script>
+</body>
+</html>
